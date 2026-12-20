@@ -114,6 +114,27 @@ describe("world", () => {
     }
   });
 
+  it("drops water bottles on the quick climb from floor 12", () => {
+    const w = createWorld("quick");
+    clearHazards(w);
+    const still: Input = { left: false, right: false, jumpHeld: false, jumpPressed: false };
+    while (w.state === "countdown") stepWorld(w, still, DT);
+    const watch = (floor: number) => {
+      warpTo(w, floor);
+      w.bottleTimer = 0;
+      let most = 0;
+      for (let i = 0; i < 12 / DT; i++) {
+        w.player.invuln = 99;
+        stepWorld(w, still, DT);
+        most = Math.max(most, w.bottles.length);
+      }
+      return most;
+    };
+    expect(watch(11)).toBe(0);
+    expect(watch(12)).toBeGreaterThan(0);
+    expect(watch(18)).toBeGreaterThan(0); // on 19 they would drop from above the top, so none come
+  });
+
   it("drops no water bottles until you're above floor 32", () => {
     const w = createWorld("full");
     clearHazards(w);

@@ -27,11 +27,13 @@ describe("level generator", () => {
     expect(generateLevel("quick").checkpoints).toEqual([10]);
   });
 
-  it("keeps the swinging doors to floor 62 and up", () => {
-    const full = generateLevel("full");
-    expect(full.doors.length).toBeGreaterThan(0);
-    for (const d of full.doors) expect(d.floor).toBeGreaterThanOrEqual(DOORS_FROM);
-    expect(generateLevel("quick").doors).toEqual([]);
+  it("keeps the swinging doors to floor 62 and up on the full climb, 16 and up on the quick one", () => {
+    expect(DOORS_FROM).toEqual({ full: 62, quick: 16 });
+    for (const mode of ["full", "quick"] as const) {
+      const lvl = generateLevel(mode);
+      expect(lvl.doors.length).toBeGreaterThan(0);
+      for (const d of lvl.doors) expect(d.floor).toBeGreaterThanOrEqual(DOORS_FROM[mode]);
+    }
   });
 
   it("connects every flight end to end so the route is continuous", () => {
