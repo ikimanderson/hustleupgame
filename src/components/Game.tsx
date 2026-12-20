@@ -158,7 +158,7 @@ export default function Game() {
           onClick={() => engine.current?.input.setVirtual("pause", true)}
           disabled={scene === "title"}
         >
-          {scene === "pause" ? "Resume" : "Pause"}
+          {scene === "pause" ? "Resume" : scene === "board" || scene === "initials" ? "Back" : "Pause"}
         </button>
         <button type="button" className="chip" onClick={() => engine.current?.toggleMute()} aria-pressed={muted}>
           {muted ? "Sound off" : "Sound on"}

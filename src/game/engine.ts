@@ -1,6 +1,8 @@
 import { Mode, zoneOf } from "./config";
 import { Audio, Sfx } from "./audio";
 import { Input } from "./input";
+import { Boards, LETTERS, isBlocked, qualifies } from "./leaderboard";
+import { fetchBoards, startClimb, submitScore } from "./scores";
 import { Renderer, Scene, View } from "./render";
 import { Saved, floorFor, loadSaved, recordFinish, recordFloor, saveSaved } from "./storage";
 import { EventType, World, createWorld, stepWorld, warpTo } from "./world";
@@ -32,6 +34,19 @@ export class Engine {
   newBest = false;
   /** This climb's best floor when the run started, to spot a new best floor. */
   private startFloor = 1;
+  /** The shared top-ten boards as last fetched (null until loaded). */
+  boards: Boards | null = null;
+  boardsOffline = false;
+  boardMode: Mode = "full";
+  /** The entry just added, lit up on the board, and a line about it. */
+  boardMark: string | null = null;
+  boardNote: string | null = null;
+  /** This run made the top ten and can still be signed. */
+  topTen = false;
+  /** Initials being entered for that run. */
+  entry: { letters: string[]; idx: number; note: string | null; saving: boolean } | null = null;
+  private ticket: string | null = null;
+  private runId = 0;
   clock = 0;
   reduced = false;
   touch: boolean;
@@ -67,6 +82,7 @@ export class Engine {
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.loop);
     this.opts.onMuted?.(this.saved.muted);
+    this.refreshBoards();
   }
 
   destroy() {
@@ -113,6 +129,17 @@ export class Engine {
     this.world = createWorld(mode);
     this.newBest = false;
     this.startFloor = floorFor(this.saved, mode);
+    // a signed ticket from the server lets this run go on the board if it's good enough
+    const run = ++this.runId;
+    this.ticket = null;
+    this.topTen = false;
+    this.entry = null;
+    void startClimb(mode).then((r) => {
+      if (!r || run !== this.runId) return;
+      this.ticket = r.ticket;
+      this.boards = { ...(this.boards ?? { full: [], quick: [] }), [mode]: r.board };
+      this.boardsOffline = false;
+    });
     this.renderer.snap(this.world);
     this.audio.stopMusic();
     this.audio.stepDur = 60 / TEMPO[0] / 4;
@@ -143,18 +170,83 @@ export class Engine {
     this.world = null;
     this.audio.stopMusic();
     this.setScene("title");
+    this.refreshBoards();
+  }
+
+  private refreshBoards() {
+    void fetchBoards().then((b) => {
+      if (b) {
+        this.boards = b;
+        this.boardsOffline = false;
+      } else if (!this.boards) this.boardsOffline = true;
+    });
+  }
+
+  /** The top-ten screen, over the title backdrop. */
+  private showBoard() {
+    this.world = null;
+    this.audio.stopMusic();
+    this.setScene("board");
+  }
+
+  private openEntry() {
+    const start = this.saved.initials ?? "AAA";
+    this.entry = { letters: start.split(""), idx: 0, note: null, saving: false };
+    this.setScene("initials");
+  }
+
+  private sendEntry() {
+    const en = this.entry;
+    const w = this.world;
+    if (!en || !w?.result || !this.ticket) return;
+    const initials = en.letters.join("");
+    if (isBlocked(initials)) {
+      en.note = "PICK OTHER LETTERS";
+      en.idx = 0;
+      this.audio.play("bump");
+      return;
+    }
+    en.saving = true;
+    en.note = "SAVING...";
+    const mode = w.mode;
+    const run = this.runId;
+    void submitScore(this.ticket, initials, w.result.floor, w.result.time).then((r) => {
+      if (run !== this.runId || this.scene !== "initials") return;
+      this.topTen = false;
+      this.entry = null;
+      this.ticket = null;
+      this.boardMode = mode;
+      if (r.ok) {
+        this.boards = { ...(this.boards ?? { full: [], quick: [] }), [mode]: r.board };
+        this.boardMark = r.rank === null ? null : r.id;
+        this.boardNote = r.rank === null ? "BUMPED BY A BETTER CLIMB" : `YOU'RE NUMBER ${r.rank + 1}!`;
+        this.keep({ ...this.saved, initials });
+        this.audio.play("checkpoint");
+      } else {
+        this.boardMark = null;
+        this.boardNote = r.error === "offline" ? "BOARD OFFLINE: NOT SAVED" : "COULDN'T SAVE THIS ONE";
+      }
+      this.showBoard();
+    });
   }
 
   view(): View {
     return {
       scene: this.scene,
       world: this.world,
-      mode: this.world?.mode ?? (this.menuIdx === 0 ? "full" : "quick"),
+      mode: this.world?.mode ?? (this.menuIdx === 1 ? "quick" : "full"),
       menuIdx: this.menuIdx,
       pauseIdx: this.pauseIdx,
       saved: this.saved,
       newBest: this.newBest,
       newBestFloor: !!this.world && !this.world.warped && this.world.maxFloor > this.startFloor,
+      boards: this.boards,
+      boardsOffline: this.boardsOffline,
+      boardMode: this.boardMode,
+      boardMark: this.boardMark,
+      boardNote: this.boardNote,
+      topTen: this.topTen,
+      entry: this.entry,
       clock: this.clock,
       reduced: this.reduced,
       touch: this.touch,
@@ -186,14 +278,60 @@ export class Engine {
     const tapped = this.takeTap();
 
     if (this.scene === "title") {
-      if (I.was("up") || I.was("down") || I.was("left") || I.was("right")) {
-        this.menuIdx = I.was("up") || I.was("left") ? 0 : 1;
+      // full climb, quick climb, top ten
+      if (I.was("up") || I.was("left")) {
+        this.menuIdx = (this.menuIdx + 2) % 3;
+        this.audio.play("select");
+      }
+      if (I.was("down") || I.was("right")) {
+        this.menuIdx = (this.menuIdx + 1) % 3;
         this.audio.play("select");
       }
       if (tapped !== null) this.menuIdx = tapped;
       if (I.was("confirm") || tapped !== null) {
         this.audio.play("confirm");
-        this.newGame(this.menuIdx === 0 ? "full" : "quick");
+        if (this.menuIdx === 2) {
+          this.boardMode = "full";
+          this.boardMark = null;
+          this.boardNote = null;
+          this.refreshBoards();
+          this.showBoard();
+        } else this.newGame(this.menuIdx === 0 ? "full" : "quick");
+      }
+    } else if (this.scene === "board") {
+      if (I.was("left") || I.was("right") || I.was("up") || I.was("down") || tapped === 0) {
+        this.boardMode = this.boardMode === "full" ? "quick" : "full";
+        this.audio.play("select");
+      }
+      if (I.was("confirm") || I.was("pause")) {
+        this.audio.play("confirm");
+        this.toTitle();
+      }
+    } else if (this.scene === "initials") {
+      const en = this.entry;
+      if (en && !en.saving) {
+        if (I.was("pause")) {
+          // back to the end-of-run panel; the run can still be signed from there
+          this.entry = null;
+          this.setScene("play");
+        } else {
+          if (tapped !== null) en.idx = tapped;
+          // left and right work on a phone's pad; up and down work on a keyboard too
+          const step = I.was("right") || I.was("up") ? 1 : I.was("left") || I.was("down") ? -1 : 0;
+          if (step && en.idx < 3) {
+            const i = LETTERS.indexOf(en.letters[en.idx]);
+            en.letters[en.idx] = LETTERS[(i + step + LETTERS.length) % LETTERS.length];
+            en.note = null;
+            this.audio.play("select");
+          }
+          if (I.was("confirm") || tapped === 3) {
+            if (en.idx === 3) this.sendEntry();
+            else if (tapped === null) {
+              en.idx++;
+              this.audio.play("select");
+            }
+          }
+        }
       }
     } else if (this.scene === "pause") {
       // left and right move too, since a phone's on-screen pad has no up or down
@@ -228,7 +366,8 @@ export class Engine {
         return;
       }
       if (done && w.stateT > 1.6 && I.was("confirm")) {
-        this.newGame(w.mode);
+        if (this.topTen) this.openEntry();
+        else this.newGame(w.mode);
         I.consume();
         return;
       }
@@ -250,6 +389,10 @@ export class Engine {
           this.newBest = r.newBest;
           this.keep(recordFloor(r.saved, w.mode, w.goal));
           this.audio.stopMusic();
+        }
+        // a run that ends good enough for the top ten gets offered a spot
+        if ((e.t === "finish" || e.t === "gameover") && w.result && !w.warped && this.ticket && this.boards) {
+          this.topTen = qualifies(this.boards[w.mode], w.result.floor, w.result.time);
         }
         if (e.t === "gameover" || e.t === "tapout") this.audio.stopMusic();
         if (e.t === "respawn") this.audio.startMusic();

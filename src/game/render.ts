@@ -33,12 +33,13 @@ import {
 } from "./art/sprites";
 import { FLIGHT_BASE, drawBunting, drawDoor, drawJug, drawTable, stairArt } from "./art/stairwell";
 import { formatMoney, formatTime } from "./format";
+import { Boards } from "./leaderboard";
 import { floorAtY, landingY, midY, pathPoint, surfaceY } from "./level";
 import { bottom, feetX } from "./physics";
 import { Saved, bestFor, floorFor } from "./storage";
 import { GameEvent, World, bottleHop, doorPhase } from "./world";
 
-export type Scene = "title" | "play" | "pause";
+export type Scene = "title" | "play" | "pause" | "initials" | "board";
 export type View = {
   scene: Scene;
   world: World | null;
@@ -48,6 +49,13 @@ export type View = {
   saved: Saved;
   newBest: boolean;
   newBestFloor: boolean;
+  boards: Boards | null;
+  boardsOffline: boolean;
+  boardMode: Mode;
+  boardMark: string | null;
+  boardNote: string | null;
+  topTen: boolean;
+  entry: { letters: string[]; idx: number; note: string | null; saving: boolean } | null;
   clock: number;
   reduced: boolean;
   touch: boolean;
@@ -192,6 +200,10 @@ export class Renderer {
     const ctx = this.ctx;
     ctx.imageSmoothingEnabled = false;
     this.hits = [];
+    if (v.scene === "board") {
+      this.drawBoard(v);
+      return;
+    }
     if (v.scene === "title" || !v.world) {
       this.drawTitle(v);
       return;
@@ -222,6 +234,7 @@ export class Renderer {
     }
     if ((w.state === "finished" && w.stateT > 1.4) || (w.state === "over" && w.stateT > 0.6)) this.drawResult(v);
     if (v.scene === "pause") this.drawPause(v);
+    if (v.scene === "initials") this.drawInitials(v);
   }
 
   private wall(z: number) {
@@ -582,8 +595,83 @@ export class Renderer {
     } else if (!won && !best && v.newBestFloor) {
       if (flash) drawText(ctx, "NEW BEST FLOOR!", 128, Y + 86, C.hudTeal, { align: "center" });
     } else row("BEST", best ? formatTime(best, 2) : bestFloor > 1 ? `FLOOR ${bestFloor}` : "--", 4, C.hudTeal);
+    if (v.topTen && v.scene !== "initials") {
+      if (flash) drawText(ctx, "YOU MADE THE TOP TEN!", 128, Y + 106, C.hudGold, { align: "center" });
+      drawText(ctx, v.touch ? "JUMP: ADD YOUR INITIALS" : "SPACE: ADD YOUR INITIALS", 128, Y + 118, C.hudInk, { align: "center" });
+      return;
+    }
     drawText(ctx, v.touch ? "JUMP: CLIMB AGAIN" : "SPACE: CLIMB AGAIN", 128, Y + 106, C.hudInk, { align: "center" });
     drawText(ctx, v.touch ? "PAUSE: TITLE" : "ESC: TITLE", 128, Y + 118, "#8a86a0", { align: "center" });
+  }
+
+  /** Three letters for the top ten, arcade style, over the end-of-run panel. */
+  private drawInitials(v: View) {
+    const en = v.entry;
+    if (!en) return;
+    const ctx = this.ctx;
+    ctx.fillStyle = "rgba(20,18,28,0.6)";
+    ctx.fillRect(0, HUD_H, VIEW_W, VIEW_H);
+    const X = 40, Y = 48, W = 176, H = 128;
+    this.panel(X, Y, W, H);
+    drawText(ctx, "TOP TEN!", 128, Y + 9, C.hudGold, { scale: 2, align: "center" });
+    drawText(ctx, "YOUR INITIALS", 128, Y + 30, C.hudInk, { align: "center" });
+    // three letter boxes, then END
+    const bx = 66, by = Y + 44, bh = 28;
+    for (let i = 0; i < 4; i++) {
+      const x = bx + i * 30;
+      const w = i < 3 ? 22 : 34;
+      const sel = en.idx === i;
+      ctx.fillStyle = sel ? C.hudGold : "#4a4660";
+      ctx.fillRect(x - 1, by - 1, w + 2, bh + 2);
+      ctx.fillStyle = "#2b2838";
+      ctx.fillRect(x, by, w, bh);
+      if (i < 3) drawText(ctx, en.letters[i], x + w / 2, by + 4, sel ? C.hudGold : C.white, { scale: 3, align: "center" });
+      else drawText(ctx, "END", x + w / 2, by + 11, sel ? C.hudGold : C.hudInk, { align: "center" });
+      this.hits.push({ x: x - 3, y: by - 4, w: w + 6, h: bh + 8, idx: i });
+    }
+    if (en.note) drawText(ctx, en.note, 128, Y + 82, en.saving ? C.hudTeal : C.hudRed, { align: "center" });
+    else drawText(ctx, "ARROWS: CHANGE LETTER", 128, Y + 82, C.hudInk, { align: "center" });
+    drawText(ctx, v.touch ? "JUMP: NEXT  TAP: PICK" : "SPACE: NEXT", 128, Y + 96, C.hudInk, { align: "center" });
+    drawText(ctx, v.touch ? "PAUSE: BACK" : "ESC: BACK", 128, Y + 110, "#8a86a0", { align: "center" });
+  }
+
+  /** The shared top ten for one climb, over the title backdrop. */
+  private drawBoard(v: View) {
+    const ctx = this.ctx;
+    drawTitleScene(ctx, v.clock);
+    ctx.fillStyle = "rgba(20,18,28,0.55)";
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    const X = 20, Y = 10, W = 216, H = 204;
+    this.panel(X, Y, W, H);
+    drawText(ctx, "TOP TEN", 128, Y + 8, C.hudGold, { scale: 2, align: "center" });
+    const label = v.boardMode === "full" ? "FULL CLIMB" : "QUICK CLIMB";
+    drawText(ctx, `< ${label} >`, 128, Y + 29, C.hudTeal, { align: "center" });
+    this.hits.push({ x: X, y: Y + 22, w: W, h: 18, idx: 0 }); // tap to switch climbs
+    const rank = X + 24, name = X + 36, floor = X + 124, time = X + W - 12;
+    const head = "#8a86a0";
+    drawText(ctx, "NAME", name, Y + 46, head);
+    drawText(ctx, "FLOOR", floor, Y + 46, head, { align: "right" });
+    drawText(ctx, "TIME", time, Y + 46, head, { align: "right" });
+    const board = v.boards?.[v.boardMode] ?? [];
+    if (!v.boards) {
+      drawText(ctx, v.boardsOffline ? "BOARD OFFLINE" : "LOADING...", 128, Y + 100, C.hudInk, { align: "center" });
+    } else if (!board.length) {
+      drawText(ctx, "NO CLIMBERS YET", 128, Y + 94, C.hudInk, { align: "center" });
+      drawText(ctx, "BE THE FIRST!", 128, Y + 108, C.hudGold, { align: "center" });
+    }
+    const flash = v.reduced || Math.floor(v.clock * 3) % 2;
+    const top = goalFloor(v.boardMode);
+    board.forEach((e, i) => {
+      const y = Y + 60 + i * 12;
+      const mine = e.id === v.boardMark;
+      const col = mine ? (flash ? C.hudGold : C.white) : C.hudInk;
+      drawText(ctx, String(i + 1), rank, y, col, { align: "right" });
+      drawText(ctx, e.initials, name, y, col);
+      drawText(ctx, e.floor >= top ? "TOP" : String(e.floor), floor, y, col, { align: "right" });
+      drawText(ctx, formatTime(e.time, 2), time, y, col, { align: "right" });
+    });
+    if (v.boardNote) drawText(ctx, v.boardNote, 128, Y + 181, C.hudTeal, { align: "center" });
+    drawText(ctx, v.touch ? "ARROWS: CLIMB  JUMP: BACK" : "ARROWS: CLIMB  SPACE: BACK", 128, Y + 193, head, { align: "center" });
   }
 
   private drawPause(v: View) {
@@ -609,7 +697,7 @@ export class Renderer {
     drawText(ctx, "HUSTLE UP", 10, 12, C.hudGold, { scale: 2, outline: C.outline, shadow: "#b0331f" });
     drawText(ctx, "THE HANCOCK", 10, 30, C.white, { scale: 2, outline: C.outline, shadow: "#3a3e4c" });
     drawText(ctx, "94 FLOORS OF STAIRS", 10, 50, C.white, { outline: C.outline });
-    const X = 10, Y = 68, W = 142, H = 82;
+    const X = 10, Y = 68, W = 142, H = 92;
     this.panel(X, Y, W, H);
     const modes: [Mode, string][] = [["full", "FULL CLIMB"], ["quick", "QUICK CLIMB"]];
     modes.forEach(([m, label], i) => {
@@ -623,8 +711,12 @@ export class Renderer {
       drawText(ctx, b ? `BEST ${formatTime(b, 2)}` : f > 1 ? `BEST FLOOR ${f}` : "BEST --", X + 18, y + 10, C.hudTeal);
       this.hits.push({ x: X, y: y - 5, w: W, h: 26, idx: i });
     });
+    const boardSel = v.menuIdx === 2;
+    drawText(ctx, (boardSel ? "> " : "  ") + "TOP TEN", X + 6, Y + 60, boardSel ? C.hudGold : C.hudInk);
+    this.hits.push({ x: X, y: Y + 55, w: W, h: 16, idx: 2 });
     if (v.reduced || Math.floor(v.clock * 2) % 2 === 0) {
-      drawText(ctx, v.touch ? "TAP JUMP TO START" : "PRESS SPACE TO START", X + W / 2, Y + 64, C.white, { align: "center" });
+      const go = boardSel ? "VIEW" : "START";
+      drawText(ctx, v.touch ? `TAP JUMP TO ${go}` : `PRESS SPACE TO ${go}`, X + W / 2, Y + 76, C.white, { align: "center" });
     }
     // short enough to end before the portrait's fist (about x = 158)
     const hint = v.touch ? "ARROWS TO PICK A CLIMB" : "ARROWS MOVE  SPACE JUMP";

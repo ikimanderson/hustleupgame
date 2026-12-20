@@ -39,7 +39,15 @@ The clock starts after the countdown. You get three hearts and three lives. Lose
 - **Volunteer high-fives:** on floors 7, 17, 27 and up. Five seconds of extra speed.
 - **Spare sneakers:** rare, and placed just out of easy reach. Worth an extra life.
 
-Each climb keeps its own record in your browser on that device. Until you reach the top, the title screen shows the highest floor you've made it to, saved the moment you reach each new floor. Once you finish, it shows your best time instead. There's no account and no shared leaderboard.
+Each climb keeps its own record in your browser on that device. Until you reach the top, the title screen shows the highest floor you've made it to, saved the moment you reach each new floor. Once you finish, it shows your best time instead.
+
+### Top ten
+
+Each climb also has a shared top-ten board, under TOP TEN on the title screen. It ranks the highest floor first and the fastest time second, so anyone who reaches the top sits above everyone who didn't. When a run is good enough, the end screen offers a spot. Pick three letters (left and right change a letter, Jump moves on) and choose END. The game remembers your initials for next time.
+
+The board stores only the three letters, the climb, the floor, the time and the date. There are no accounts.
+
+To keep casual cheating off the board, the server signs a ticket when each climb starts and won't take a time shorter than the real time since then, or faster than about 1.6 seconds a floor (an honest climb takes about 2.4). Each ticket counts once, and one sender can only submit a few times a minute. A list of rude three-letter words is turned away. A determined cheater could still fake a score, and I can delete any entry from the database.
 
 ## Run it locally
 
@@ -75,7 +83,7 @@ These only work in development builds:
 - `\` jumps to the floor just below the top.
 - `window.__hustle` in the browser console exposes the running engine.
 
-A run that uses a skip is never saved as a best time.
+A run that uses a skip is never saved as a best time or offered a spot on the board.
 
 ## How it's built
 
@@ -84,11 +92,13 @@ A run that uses a skip is never saved as a best time.
 - **One fixed course** from a seeded random number generator, so every run faces the same stairwell and times are comparable.
 - **Art in code.** The stairwell, the skyline in the window strip, the other climbers and the HUD font are all drawn in code in `src/game/art`. My character sprites and the title portrait are image files in `src/assets`.
 - **Synthesized sound.** The chiptune loop and sound effects are generated with the Web Audio API. There are no audio files.
-- **Tests.** Vitest covers stair physics, the level generator, the climbing rules (checkpoints, climbers you can jump, dev skips not counting), time and dollar formatting, and saved best times and floors.
+- **Top-ten boards** live in Upstash Redis, reached through two route handlers in `src/app/api/scores`. The game works the same when the boards are offline.
+- **Tests.** Vitest covers stair physics, the level generator, the climbing rules (checkpoints, climbers you can jump, dev skips not counting), time and dollar formatting, saved best times and floors, and the top-ten rules and server checks.
 
 ```
 src/
   app/            page, layout, styles
+    api/scores/   top-ten routes: read the boards, start a climb, add a score
   components/     Game.tsx mounts the canvas and touch controls
   assets/         player sprite sheets and title portrait
   game/
@@ -101,6 +111,10 @@ src/
     input.ts      keyboard, touch and gamepad
     audio.ts      music and sound effects
     storage.ts    saved bests
+    leaderboard.ts  top-ten rules shared by the game and the server
+    scores.ts     the game's calls to the top-ten routes
+  server/
+    scores.ts     top-ten checks, run tickets, and the database
     art/          palette, sprites, stairwell, skyline, font
 ```
 
@@ -112,4 +126,8 @@ New sheets drop straight in if they follow the same layout. They work best when 
 
 ## Deploying
 
-The app builds as a static page and needs no environment variables. On Vercel, import the GitHub repo and it builds on every push.
+On Vercel, import the GitHub repo and it builds on every push. The game page is static. The top-ten routes run on the server.
+
+The top-ten boards need an Upstash Redis database. In the Vercel project, open Storage, add Upstash Redis from the Marketplace (the free plan is plenty), and connect it to the project. That adds the database address and token as environment variables, and the next deploy picks them up. Optionally set `LEADERBOARD_SECRET` to sign run tickets with your own key; otherwise one is derived from the database token.
+
+Until a database is connected, the live game plays normally and the board says it's offline. The dev server keeps its boards in memory when no database is set, so you can try the whole flow locally. They're gone when it restarts.

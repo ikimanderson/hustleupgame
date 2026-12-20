@@ -41,8 +41,8 @@ describe("storage", () => {
   it("round-trips saved bests", () => {
     const store = memoryStore();
     const { saved } = recordFinish(EMPTY, "full", 300);
-    expect(saveSaved({ ...recordFloor(saved, "quick", 13), muted: true }, store)).toBe(true);
-    expect(loadSaved(store)).toEqual({ bestFull: 300, bestQuick: null, floorFull: 1, floorQuick: 13, highFloor: 13, muted: true });
+    expect(saveSaved({ ...recordFloor(saved, "quick", 13), muted: true, initials: "MEA" }, store)).toBe(true);
+    expect(loadSaved(store)).toEqual({ bestFull: 300, bestQuick: null, floorFull: 1, floorQuick: 13, highFloor: 13, muted: true, initials: "MEA" });
   });
 
   it("falls back to defaults when storage throws or holds junk", () => {
@@ -50,6 +50,8 @@ describe("storage", () => {
     expect(saveSaved(EMPTY, throwing)).toBe(false);
     const store = memoryStore();
     store.data.set("hustle-hancock:v1", "{not json");
+    expect(loadSaved(store)).toEqual(EMPTY);
+    store.data.set("hustle-hancock:v1", JSON.stringify({ initials: "m<a" }));
     expect(loadSaved(store)).toEqual(EMPTY);
     expect(loadSaved(null)).toEqual(EMPTY);
   });
@@ -86,6 +88,6 @@ describe("storage", () => {
   it("loads a save from before per-climb floors without losing anything", () => {
     const store = memoryStore();
     store.data.set("hustle-hancock:v1", JSON.stringify({ bestFull: null, bestQuick: 47.5, highFloor: 20, muted: true }));
-    expect(loadSaved(store)).toEqual({ bestFull: null, bestQuick: 47.5, floorFull: 1, floorQuick: 1, highFloor: 20, muted: true });
+    expect(loadSaved(store)).toEqual({ bestFull: null, bestQuick: 47.5, floorFull: 1, floorQuick: 1, highFloor: 20, muted: true, initials: null });
   });
 });

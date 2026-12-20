@@ -12,10 +12,12 @@ export type Saved = {
   floorQuick: number;
   highFloor: number;
   muted: boolean;
+  /** The last initials put on a top-ten board, offered again next time. */
+  initials: string | null;
 };
 
 const KEY = "hustle-hancock:v1";
-export const EMPTY: Saved = { bestFull: null, bestQuick: null, floorFull: 1, floorQuick: 1, highFloor: 1, muted: false };
+export const EMPTY: Saved = { bestFull: null, bestQuick: null, floorFull: 1, floorQuick: 1, highFloor: 1, muted: false, initials: null };
 
 function defaultStore(): StoreLike | null {
   try {
@@ -41,6 +43,7 @@ export function loadSaved(store: StoreLike | null = defaultStore()): Saved {
       floorQuick: num(d.floorQuick) ?? 1,
       highFloor: num(d.highFloor) ?? 1,
       muted: d.muted === true,
+      initials: typeof d.initials === "string" && /^[A-Z]{3}$/.test(d.initials) ? d.initials : null,
     };
   } catch {
     return { ...EMPTY };

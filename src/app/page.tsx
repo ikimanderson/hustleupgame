@@ -93,7 +93,10 @@ export default function Home() {
             </a>
             .
           </p>
-          <p>Best times and floors are saved in this browser only.</p>
+          <p>
+            Best times and floors are saved in this browser only. The top-ten boards are shared and keep just three
+            letters, the floor, the time and the date.
+          </p>
         </div>
       </footer>
     </main>
