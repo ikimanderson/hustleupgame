@@ -40,6 +40,7 @@ export class Engine {
   private acc = 0;
   private running = false;
   private mq: MediaQueryList | null = null;
+  private taps: [number, number][] = [];
 
   constructor(canvas: HTMLCanvasElement, opts: EngineOpts = {}) {
     this.opts = opts;
@@ -115,6 +116,19 @@ export class Engine {
     this.setScene("play");
   }
 
+  /** A tap or click on the game screen, in game pixels. It picks a menu choice on the next update. */
+  tap(x: number, y: number) {
+    this.taps.push([x, y]);
+  }
+
+  /** The menu choice tapped since the last update, if any (older taps are dropped). */
+  private takeTap() {
+    let idx: number | null = null;
+    for (const [x, y] of this.taps) idx = this.renderer.hitAt(x, y) ?? idx;
+    this.taps.length = 0;
+    return idx;
+  }
+
   toTitle() {
     if (this.world && !this.world.warped) {
       this.saved = recordFloor(this.saved, this.world.maxFloor);
@@ -161,30 +175,36 @@ export class Engine {
     I.pollPad();
     this.clock += dt;
     if (I.was("mute")) this.toggleMute();
+    // A tap on a menu choice picks it outright; elsewhere taps do nothing
+    const tapped = this.takeTap();
 
     if (this.scene === "title") {
       if (I.was("up") || I.was("down") || I.was("left") || I.was("right")) {
         this.menuIdx = I.was("up") || I.was("left") ? 0 : 1;
         this.audio.play("select");
       }
-      if (I.was("confirm")) {
+      if (tapped !== null) this.menuIdx = tapped;
+      if (I.was("confirm") || tapped !== null) {
         this.audio.play("confirm");
         this.newGame(this.menuIdx === 0 ? "full" : "quick");
       }
     } else if (this.scene === "pause") {
-      if (I.was("up")) {
+      // left and right move too, since a phone's on-screen pad has no up or down
+      if (I.was("up") || I.was("left")) {
         this.pauseIdx = (this.pauseIdx + 2) % 3;
         this.audio.play("select");
       }
-      if (I.was("down")) {
+      if (I.was("down") || I.was("right")) {
         this.pauseIdx = (this.pauseIdx + 1) % 3;
         this.audio.play("select");
       }
-      if (I.was("pause") || (I.was("confirm") && this.pauseIdx === 0)) {
+      if (tapped !== null) this.pauseIdx = tapped;
+      const chosen = I.was("confirm") || tapped !== null;
+      if (I.was("pause") || (chosen && this.pauseIdx === 0)) {
         this.setScene("play");
         if (this.world?.state !== "countdown") this.audio.startMusic();
-      } else if (I.was("confirm") && this.pauseIdx === 1) this.newGame(this.world!.mode);
-      else if (I.was("confirm") && this.pauseIdx === 2) this.toTitle();
+      } else if (chosen && this.pauseIdx === 1) this.newGame(this.world!.mode);
+      else if (chosen && this.pauseIdx === 2) this.toTitle();
     } else if (this.world) {
       const w = this.world;
       const done = w.state === "finished" || w.state === "over";

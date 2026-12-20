@@ -93,6 +93,27 @@ h2 {
   padding: 8px;
 }
 
+/* The game's name inside the cabinet: hidden while the page header shows it,
+   shown in full screen and on a sideways phone (see the landscape rules below) */
+.game-name {
+  display: none;
+  margin: 0;
+  font-family: var(--font-pixel), monospace;
+  font-size: clamp(18px, 3.4vw, 32px); /* matches the page heading */
+  line-height: 1.3;
+  text-align: center;
+  color: var(--gold);
+  text-shadow: 3px 3px 0 #b0331f;
+}
+
+.game-name span {
+  display: inline-block; /* if it wraps, it wraps as "Hustle up / the Hancock" */
+}
+
+.cabinet:fullscreen .game-name {
+  display: block;
+}
+
 .game {
   display: grid;
   justify-items: center;
@@ -340,7 +361,7 @@ canvas {
     grid-template-columns: var(--side) minmax(0, 1fr) var(--side);
     grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas:
-      "bar  screen ."
+      "bar  screen name"
       ".    screen ."
       "dirs screen jump";
     gap: 8px 12px;
@@ -352,6 +373,14 @@ canvas {
     height: 100%;
     min-height: 0;
     overflow: hidden;
+  }
+
+  .game-name {
+    display: block;
+    grid-area: name;
+    align-self: start;
+    font-size: clamp(11px, 1.65vw, 14px);
+    text-shadow: 2px 2px 0 #b0331f;
   }
 
   .pad {

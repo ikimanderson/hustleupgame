@@ -20,6 +20,7 @@ export default function Game() {
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const pad = useRef<HTMLDivElement>(null);
+  const name = useRef<HTMLParagraphElement>(null);
   const engine = useRef<Engine | null>(null);
   const [muted, setMuted] = useState(false);
   const [scene, setScene] = useState<Scene>("title");
@@ -48,7 +49,11 @@ export default function Game() {
     const fills = () => getComputedStyle(box).getPropertyValue("--fill").trim() === "1";
     const fit = () => {
       const availW = box.clientWidth - BORDER;
-      const availH = (fills() ? box.clientHeight : Math.max(240, window.innerHeight - (touch ? 190 : 120))) - BORDER;
+      // in full screen the game's name sits above the canvas (it has no box while hidden)
+      const nameEl = name.current;
+      const nameH = nameEl && nameEl.offsetParent ? nameEl.offsetHeight + 12 : 0;
+      const availH =
+        (fills() ? box.clientHeight : Math.max(240, window.innerHeight - (touch ? 190 : 120) - nameH)) - BORDER;
       const k = Math.min(Math.floor(availW / VIEW_W), Math.floor(availH / VIEW_H));
       const s = k >= 2 ? k : Math.min(availW / VIEW_W, availH / VIEW_H);
       c.style.width = `${Math.floor(VIEW_W * s)}px`;
@@ -57,6 +62,7 @@ export default function Game() {
     const ro = new ResizeObserver(fit);
     ro.observe(box);
     window.addEventListener("resize", fit);
+    document.addEventListener("fullscreenchange", fit);
     fit();
 
     // On-screen buttons: native listeners so preventDefault stops scrolling and zoom
@@ -90,6 +96,7 @@ export default function Game() {
       offs.forEach((f) => f());
       ro.disconnect();
       window.removeEventListener("resize", fit);
+      document.removeEventListener("fullscreenchange", fit);
       e.destroy();
       engine.current = null;
     };
@@ -104,6 +111,10 @@ export default function Game() {
 
   return (
     <div className="game">
+      {/* The page header is out of view in full screen and on a sideways phone, so the name shows here then */}
+      <p className="game-name" ref={name} aria-hidden="true">
+        <span>Hustle up</span> <span>the Hancock</span>
+      </p>
       <div className="screen" ref={frame}>
         <div className="stage">
           <canvas
@@ -112,7 +123,14 @@ export default function Game() {
             height={VIEW_H}
             aria-label="Hustle up the Hancock game screen"
             role="img"
-            onPointerDown={() => engine.current?.audio.unlock()}
+            onPointerDown={(ev) => {
+              const e = engine.current;
+              if (!e) return;
+              e.audio.unlock();
+              // screen position -> game pixels (the 4px border sits outside the drawing area)
+              const r = ev.currentTarget.getBoundingClientRect();
+              e.tap(((ev.clientX - r.left - 4) / (r.width - 8)) * VIEW_W, ((ev.clientY - r.top - 4) / (r.height - 8)) * VIEW_H);
+            }}
           />
           {/* Title-screen portrait, laid over the canvas at screen resolution so the shirt lettering stays crisp */}
           <div className="title-art" hidden={scene !== "title"}>

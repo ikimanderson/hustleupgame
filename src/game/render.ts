@@ -62,6 +62,8 @@ const VOLUNTEER2: Look = lookFor(12, "vest");
 
 export class Renderer {
   ctx: CanvasRenderingContext2D;
+  /** Menu choices drawn this frame, in game pixels, so a tap on the screen can pick one. */
+  hits: { x: number; y: number; w: number; h: number; idx: number }[] = [];
   camY = -180;
   parts: Particle[] = [];
   pops: Popup[] = [];
@@ -180,9 +182,15 @@ export class Renderer {
   }
 
   // ---------------------------------------------------------------- drawing
+  /** The menu choice under a point in game pixels, if any. */
+  hitAt(x: number, y: number) {
+    return this.hits.find((h) => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h)?.idx ?? null;
+  }
+
   draw(v: View) {
     const ctx = this.ctx;
     ctx.imageSmoothingEnabled = false;
+    this.hits = [];
     if (v.scene === "title" || !v.world) {
       this.drawTitle(v);
       return;
@@ -577,13 +585,17 @@ export class Renderer {
     const ctx = this.ctx;
     ctx.fillStyle = "rgba(20,18,28,0.55)";
     ctx.fillRect(0, HUD_H, VIEW_W, VIEW_H);
-    const X = 64, Y = 62, W = 128, H = 92;
+    const X = 64, Y = 58, W = 128, H = 106;
     this.panel(X, Y, W, H);
     drawText(ctx, "PAUSED", 128, Y + 9, C.hudGold, { scale: 2, align: "center" });
+    // rows 18 px apart so each is a fair finger-sized target on a phone
     ["RESUME", "RESTART", "QUIT TO TITLE"].forEach((t, i) => {
       const sel = v.pauseIdx === i;
-      drawText(ctx, (sel ? "> " : "  ") + t, X + 18, Y + 36 + i * 14, sel ? C.hudGold : C.hudInk);
+      const y = Y + 34 + i * 18;
+      drawText(ctx, (sel ? "> " : "  ") + t, X + 18, y, sel ? C.hudGold : C.hudInk);
+      this.hits.push({ x: X + 4, y: y - 6, w: W - 8, h: 18, idx: i });
     });
+    if (v.touch) drawText(ctx, "TAP A CHOICE", 128, Y + 92, "#8a86a0", { align: "center" });
   }
 
   private drawTitle(v: View) {
@@ -602,9 +614,10 @@ export class Renderer {
       drawText(ctx, `${goalFloor(m)} FL`, X + W - 6, y, sel ? C.hudGold : "#8a86a0", { align: "right" });
       const b = bestFor(v.saved, m);
       drawText(ctx, b ? `BEST ${formatTime(b, 2)}` : "BEST --", X + 18, y + 10, C.hudTeal);
+      this.hits.push({ x: X, y: y - 5, w: W, h: 26, idx: i });
     });
     if (v.reduced || Math.floor(v.clock * 2) % 2 === 0) {
-      drawText(ctx, v.touch ? "TAP JUMP TO START" : "PRESS SPACE TO START", X + W / 2, Y + 64, C.white, { align: "center" });
+      drawText(ctx, v.touch ? "TAP A CLIMB TO START" : "PRESS SPACE TO START", X + W / 2, Y + 64, C.white, { align: "center" });
     }
     // short enough to end before the portrait's fist (about x = 158)
     const hint = v.touch ? "ARROWS TO PICK A CLIMB" : "ARROWS MOVE  SPACE JUMP";
