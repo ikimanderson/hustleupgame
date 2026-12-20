@@ -11,6 +11,8 @@ export type Body = {
   vy: number;
   grounded: boolean;
   surf: Surface | null;
+  /** Id of the last surface stood on. Surface ids run in route order. */
+  route: number;
 };
 
 export const feetX = (b: Body) => b.x + b.w / 2;
@@ -56,6 +58,7 @@ function clampWalls(b: Body) {
 export function moveGrounded(b: Body, dx: number, level: Level): boolean {
   const s = b.surf;
   if (!s) return false;
+  b.route = s.id;
   b.x += dx;
   clampWalls(b);
   const fx = feetX(b);
@@ -78,6 +81,7 @@ export function moveGrounded(b: Body, dx: number, level: Level): boolean {
   }
   if (best) {
     b.surf = best;
+    b.route = best.id;
     b.y = bestY - b.h;
     return true;
   }
@@ -97,10 +101,13 @@ export function moveAir(b: Body, dt: number, level: Level): boolean {
   const fx = feetX(b);
   const nb = bottom(b);
   const goal = level.byFloor.length - 2;
+  // No skipping the turn: you can land on the stairs you left, the next section
+  // of the route, or anything lower. (The lobby, id 0, sits beside landing 1.)
+  const reach = Math.max(b.route, 1) + 1;
   let best: Surface | null = null;
   let bestY = Infinity;
   for (const c of nearby(level, [floorAtY(prevBottom, goal), floorAtY(nb, goal)])) {
-    if (!inRange(c, fx)) continue;
+    if (c.id > reach || !inRange(c, fx)) continue;
     const sy = surfaceY(c, fx);
     const psy = surfaceY(c, Math.min(c.x1, Math.max(c.x0, prevFx)));
     if (prevBottom <= psy + 0.5 && nb >= sy - 0.001 && sy < bestY) {
@@ -113,5 +120,6 @@ export function moveAir(b: Body, dt: number, level: Level): boolean {
   b.vy = 0;
   b.grounded = true;
   b.surf = best;
+  b.route = best.id;
   return true;
 }

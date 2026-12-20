@@ -121,6 +121,7 @@ function makePlayer(floor: number): Player {
     vy: 0,
     grounded: true,
     surf,
+    route: 0, // set by placeOnLanding
     facing: 1,
     coyote: 0,
     jumpBuf: 0,
@@ -147,6 +148,7 @@ function placeOnLanding(w: World, floor: number) {
   p.vy = 0;
   p.grounded = true;
   p.surf = land;
+  p.route = land.id;
 }
 
 export function createWorld(mode: Mode, seed?: number): World {
