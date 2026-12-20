@@ -1,36 +1,115 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Hustle up the Hancock
 
-## Getting Started
+A 16-bit arcade game about climbing 94 floors of switchback stairs at 875 N. Michigan Ave. Run the flights, jump whatever gets in your way, grab water when you can, and try to beat your best time to the top.
 
-First, run the development server:
+The climber in the purple tee is me. I built it as a side project.
+
+> Unofficial fan game. Not affiliated with or endorsed by Respiratory Health Association or Hustle Chicago®, the real stair climb that used to be called Hustle up the Hancock. To climb it for real or donate, visit [resphealth.org](https://resphealth.org).
+
+## How to play
+
+Pick a mode on the title screen:
+
+- **Full climb:** floors 1 to 94.
+- **Quick climb:** floors 1 to 20, for a short session on your phone.
+
+The clock starts after the countdown. You get three hearts and three lives. Lose all your hearts and you tap out, then restart at the last checkpoint. There's one every ten floors.
+
+### Controls
+
+| Action | Keyboard | Touch | Gamepad |
+| --- | --- | --- | --- |
+| Move | Arrow keys or A / D | Left and right buttons | D-pad or left stick |
+| Jump | Space, Z or Up (hold to jump higher) | Jump button | A |
+| Pause | P or Esc | Pause | Start |
+| Sound | M | Sound on / off | |
+
+### In your way
+
+- **Slow climbers.** Jump over them, or squeeze past at half speed. Firefighters in full gear are slower.
+- **Climbers taking a break.** They sit right on the steps. Jump them or get bounced back.
+- **Water bottles.** Someone up top keeps dropping them. Each hit costs a heart.
+- **Puddles.** Step in one and you slide back down.
+- **Stairwell doors.** Higher up, some swing open on a timer. The little window lights up first.
+
+### Worth grabbing
+
+- **Pledge tokens:** $25 each toward your fundraising total.
+- **Water cups:** on floors 5, 15, 25 and up. Each one restores a heart.
+- **Volunteer high-fives:** on floors 7, 17, 27 and up. Five seconds of extra speed.
+- **Spare sneakers:** rare, and placed just out of easy reach. Worth an extra life.
+
+Your best times and highest floor are saved in your browser on that device. There's no account and no shared leaderboard.
+
+## Run it locally
+
+You need Node.js 20.9 or newer (the minimum for Next.js 16) and npm.
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Then open http://localhost:3000.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Script | What it does |
+| --- | --- |
+| `npm run dev` | Development server with hot reload |
+| `npm run build` | Production build |
+| `npm start` | Serves the production build |
+| `npm test` | Runs the Vitest suite |
+| `npm run lint` | Runs ESLint |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Play on your phone
 
-## Learn More
+1. Put your phone on the same Wi-Fi as your computer.
+2. Find your computer's local IP address (for example `192.168.1.20`).
+3. Add that address to `allowedDevOrigins` in `next.config.ts`. Replace the ones already there, since they belong to my machine. Next.js 16 blocks its development scripts for any address besides localhost, so without this the page loads and the game never starts.
+4. Run `npm run dev` and open `http://<your-address>:3000` on your phone.
 
-To learn more about Next.js, take a look at the following resources:
+### Dev shortcuts
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+These only work in development builds:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- `]` skips ahead five floors.
+- `\` jumps to the floor just below the top.
+- `window.__hustle` in the browser console exposes the running engine.
 
-## Deploy on Vercel
+A run that uses a skip is never saved as a best time.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## How it's built
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- **Next.js 16, React 19 and TypeScript.** React only handles the page, the canvas and the touch buttons. The game itself is plain TypeScript in `src/game`.
+- **A small custom engine** with no game library. It draws to a 256x224 canvas, the Super Nintendo's resolution, runs at a fixed 60 updates a second, and scales up in whole steps so the pixels stay sharp.
+- **One fixed course** from a seeded random number generator, so every run faces the same stairwell and times are comparable.
+- **Art in code.** The stairwell, the skyline in the window strip, the other climbers and the HUD font are all drawn in code in `src/game/art`. My character sprites and the title portrait are image files in `src/assets`.
+- **Synthesized sound.** The chiptune loop and sound effects are generated with the Web Audio API. There are no audio files.
+- **Tests.** Vitest covers stair physics, the level generator, the climbing rules (checkpoints, climbers you can jump, dev skips not counting), time and dollar formatting, and saved bests.
+
+```
+src/
+  app/            page, layout, styles
+  components/     Game.tsx mounts the canvas and touch controls
+  assets/         player sprite sheets and title portrait
+  game/
+    config.ts     every tunable number: gravity, jump, speeds, lives
+    engine.ts     game loop and screens
+    world.ts      rules: hazards, pickups, hearts, checkpoints
+    level.ts      builds the 94-floor course
+    physics.ts    slopes and one-way stairs
+    render.ts     draws each frame
+    input.ts      keyboard, touch and gamepad
+    audio.ts      music and sound effects
+    storage.ts    saved bests
+    art/          palette, sprites, stairwell, skyline, font
+```
+
+### Swapping the player art
+
+The player loads three sprite sheets from `src/assets`. Each sheet is a grid three cells wide and two tall, with one pose per 512x512 cell. Each pose faces right, on a transparent background. The loader crops each pose and shrinks it to game size (about 28 pixels tall for standing). It adds a dark outline and makes a flipped copy for running left. Which cell plays which move is set in `MAP` in `src/game/art/playerArt.ts`.
+
+New sheets drop straight in if they follow the same layout. They work best when every pose is drawn at the same scale with the feet on the same baseline.
+
+## Deploying
+
+The app builds as a static page and needs no environment variables. On Vercel, import the GitHub repo and it builds on every push.
