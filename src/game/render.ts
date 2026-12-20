@@ -617,7 +617,7 @@ export class Renderer {
       this.hits.push({ x: X, y: y - 5, w: W, h: 26, idx: i });
     });
     if (v.reduced || Math.floor(v.clock * 2) % 2 === 0) {
-      drawText(ctx, v.touch ? "TAP A CLIMB TO START" : "PRESS SPACE TO START", X + W / 2, Y + 64, C.white, { align: "center" });
+      drawText(ctx, v.touch ? "TAP JUMP TO START" : "PRESS SPACE TO START", X + W / 2, Y + 64, C.white, { align: "center" });
     }
     // short enough to end before the portrait's fist (about x = 158)
     const hint = v.touch ? "ARROWS TO PICK A CLIMB" : "ARROWS MOVE  SPACE JUMP";
