@@ -74,6 +74,12 @@ export const zoneOf = (floor: number, goal: number) => {
   return f <= 0.32 ? 0 : f <= 0.64 ? 1 : 2;
 };
 
+// Real floor numbers (the same in either mode, so the quick climb to 20 has neither)
+/** Water bottles only start falling once you're above this floor. */
+export const BOTTLES_ABOVE = 32;
+/** Stairwell doors only swing open from this floor up. */
+export const DOORS_FROM = 62;
+
 export const DOOR_OPEN = 0.9;
 export const DOOR_WARN = 0.6;
 

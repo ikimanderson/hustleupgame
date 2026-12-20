@@ -10,9 +10,9 @@ const controls = [
 const hazards = [
   { name: "Slow climbers", note: "Jump over them, or squeeze past at half speed. Firefighters in full gear are slower." },
   { name: "Climbers taking a break", note: "They sit right on the steps. Jump them or get bounced back." },
-  { name: "Water bottles", note: "Someone up top keeps dropping them. Each hit costs a heart." },
+  { name: "Water bottles", note: "Above floor 32, someone up top starts dropping them. Each hit costs a heart." },
   { name: "Puddles", note: "Step in one and you slide back down. Hop over." },
-  { name: "Stairwell doors", note: "Higher up, some swing open on a timer. The little window lights up first." },
+  { name: "Stairwell doors", note: "From floor 62 up, some swing open on a timer. The little window lights up first." },
 ];
 
 const pickups = [

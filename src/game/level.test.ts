@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { JUMP_V, GRAVITY, QUICK_FLOOR, TOP_FLOOR } from "./config";
+import { DOORS_FROM, JUMP_V, GRAVITY, QUICK_FLOOR, TOP_FLOOR } from "./config";
 import { PATH_PER_FLOOR, generateLevel, landingY, pathLength, pathPoint, surfaceY } from "./level";
 import { SITTER_BOX } from "./world";
 
@@ -25,6 +25,13 @@ describe("level generator", () => {
     const doorFloors = new Set(lvl.doors.map((d) => d.floor));
     for (const c of lvl.checkpoints) expect(doorFloors.has(c)).toBe(false);
     expect(generateLevel("quick").checkpoints).toEqual([10]);
+  });
+
+  it("keeps the swinging doors to floor 62 and up", () => {
+    const full = generateLevel("full");
+    expect(full.doors.length).toBeGreaterThan(0);
+    for (const d of full.doors) expect(d.floor).toBeGreaterThanOrEqual(DOORS_FROM);
+    expect(generateLevel("quick").doors).toEqual([]);
   });
 
   it("connects every flight end to end so the route is continuous", () => {

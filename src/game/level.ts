@@ -1,5 +1,6 @@
 import {
   CHECKPOINT_EVERY,
+  DOORS_FROM,
   FLIGHT_X0,
   FLIGHT_X1,
   FLOOR_H,
@@ -207,7 +208,9 @@ export function generateLevel(mode: Mode, seed = SEED): Level {
     }
     if (!cp && z.door > 0 && rng.chance(z.door)) {
       const period = rng.range(3.2, 4.6);
-      doors.push({ id: id++, floor: n, period, phase: rng.range(0, period) });
+      const phase = rng.range(0, period);
+      // below DOORS_FROM the dice are still rolled, so everything else on the course stays put
+      if (n >= DOORS_FROM) doors.push({ id: id++, floor: n, period, phase });
     }
   }
 

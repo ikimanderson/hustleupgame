@@ -114,6 +114,28 @@ describe("world", () => {
     }
   });
 
+  it("drops no water bottles until you're above floor 32", () => {
+    const w = createWorld("full");
+    clearHazards(w);
+    const still: Input = { left: false, right: false, jumpHeld: false, jumpPressed: false };
+    while (w.state === "countdown") stepWorld(w, still, DT);
+    // stand on a floor for 12 seconds and report the most bottles seen at once
+    const watch = (floor: number) => {
+      warpTo(w, floor);
+      w.bottleTimer = 0;
+      let most = 0;
+      for (let i = 0; i < 12 / DT; i++) {
+        w.player.invuln = 99;
+        stepWorld(w, still, DT);
+        most = Math.max(most, w.bottles.length);
+      }
+      return most;
+    };
+    expect(watch(20)).toBe(0);
+    expect(watch(32)).toBe(0); // in the middle zone, which used to start bottles at 31
+    expect(watch(33)).toBeGreaterThan(0);
+  });
+
   it("flags a dev warp so the run can't count as a best time", () => {
     const w = createWorld("full");
     expect(w.warped).toBe(false);

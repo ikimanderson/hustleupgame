@@ -1,5 +1,6 @@
 import {
   AIR_ACCEL,
+  BOTTLES_ABOVE,
   BOOST_MULT,
   BOOST_TIME,
   BUMP_COOLDOWN,
@@ -343,10 +344,10 @@ function updateActors(w: World, dt: number) {
     }
   }
 
-  // Bottles bounce down the flights toward the player
+  // Bottles bounce down the flights toward the player, once you're above BOTTLES_ABOVE
   const z = ZONES[zoneOf(pf, w.goal)];
   const ps = playerPathS(w);
-  if (z.bottleEvery > 0 && w.state === "play") {
+  if (z.bottleEvery > 0 && pf > BOTTLES_ABOVE && w.state === "play") {
     w.bottleTimer -= dt;
     if (w.bottleTimer <= 0) {
       w.bottleTimer = z.bottleEvery * w.rng.range(0.7, 1.3);

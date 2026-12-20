@@ -28,9 +28,9 @@ The clock starts after the countdown. You get three hearts and three lives. Lose
 
 - **Slow climbers.** Jump over them, or squeeze past at half speed. Firefighters in full gear are slower.
 - **Climbers taking a break.** They sit right on the steps. Jump them or get bounced back.
-- **Water bottles.** Someone up top keeps dropping them. Each hit costs a heart.
+- **Water bottles.** Above floor 32, someone up top starts dropping them. Each hit costs a heart.
 - **Puddles.** Step in one and you slide back down.
-- **Stairwell doors.** Higher up, some swing open on a timer. The little window lights up first.
+- **Stairwell doors.** From floor 62 up, some swing open on a timer. The little window lights up first.
 
 ### Worth grabbing
 
