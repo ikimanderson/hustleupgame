@@ -710,7 +710,7 @@ export class Renderer {
     drawText(ctx, "HUSTLE UP", 10, 12, C.hudGold, { scale: 2, outline: C.outline, shadow: "#b0331f" });
     drawText(ctx, "THE HANCOCK", 10, 30, C.white, { scale: 2, outline: C.outline, shadow: "#3a3e4c" });
     drawText(ctx, "94 FLOORS OF STAIRS", 10, 50, C.white, { outline: C.outline });
-    const X = 10, Y = 68, W = 142, H = 92;
+    const X = 10, Y = 68, W = 142, H = 103;
     this.panel(X, Y, W, H);
     const modes: [Mode, string][] = [["full", "FULL CLIMB"], ["quick", "QUICK CLIMB"]];
     modes.forEach(([m, label], i) => {
@@ -727,13 +727,17 @@ export class Renderer {
     const boardSel = v.menuIdx === 2;
     drawText(ctx, (boardSel ? "> " : "  ") + "TOP TEN", X + 6, Y + 60, boardSel ? C.hudGold : C.hudInk);
     this.hits.push({ x: X, y: Y + 55, w: W, h: 16, idx: 2 });
-    if (v.reduced || Math.floor(v.clock * 2) % 2 === 0) {
-      const go = boardSel ? "VIEW" : "START";
-      drawText(ctx, v.touch ? `TAP JUMP TO ${go}` : `PRESS SPACE TO ${go}`, X + W / 2, Y + 76, C.white, { align: "center" });
-    }
+    // how to pick a choice and how to start it; the second line pulses gold so it's never blank
+    const go = boardSel ? "VIEW" : "START";
+    const pick = v.touch ? "TAP A CHOICE" : "ARROWS TO CHOOSE";
+    const start = v.touch ? "OR < > AND JUMP" : `SPACE TO ${go}`;
+    const pulse = !v.reduced && Math.floor(v.clock * 2) % 2 === 1;
+    drawText(ctx, pick, X + W / 2, Y + 77, C.hudInk, { align: "center" });
+    drawText(ctx, start, X + W / 2, Y + 89, pulse ? C.hudGold : C.white, { align: "center" });
+    // the controls for the climb itself, outlined so they read over the road;
     // short enough to end before the portrait's fist (about x = 158)
-    const hint = v.touch ? "ARROWS TO PICK A CLIMB" : "ARROWS MOVE  SPACE JUMP";
-    drawText(ctx, hint, 6, 212, C.ink);
+    const hint = v.touch ? "HOLD < > TO RUN" : "ARROWS RUN  SPACE JUMPS";
+    drawText(ctx, hint, 6, 212, C.white, { outline: C.outline });
     if (v.saved.highFloor > 1) {
       drawText(ctx, `HIGHEST FLOOR ${v.saved.highFloor}`, X + 2, Y + H + 8, C.white, { outline: C.outline });
     }
