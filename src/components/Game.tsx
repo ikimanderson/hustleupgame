@@ -43,9 +43,12 @@ export default function Game() {
     // Integer scaling keeps every pixel square; small screens fill the width instead.
     // The canvas's 4px border sits outside its drawing area (content-box), so leave room for it.
     const BORDER = 8;
+    // A phone held sideways gets a fixed box between the thumb controls (the CSS marks it
+    // with --fill); everywhere else the canvas sizes to the window, leaving room below it.
+    const fills = () => getComputedStyle(box).getPropertyValue("--fill").trim() === "1";
     const fit = () => {
       const availW = box.clientWidth - BORDER;
-      const availH = Math.max(240, window.innerHeight - (touch ? 190 : 120)) - BORDER;
+      const availH = (fills() ? box.clientHeight : Math.max(240, window.innerHeight - (touch ? 190 : 120))) - BORDER;
       const k = Math.min(Math.floor(availW / VIEW_W), Math.floor(availH / VIEW_H));
       const s = k >= 2 ? k : Math.min(availW / VIEW_W, availH / VIEW_H);
       c.style.width = `${Math.floor(VIEW_W * s)}px`;
