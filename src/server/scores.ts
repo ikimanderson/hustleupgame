@@ -3,6 +3,7 @@ import { Mode } from "@/game/config";
 import {
   BOARD_SIZE, Boards, Entry, MODES, cleanInitials, decodeEntry, encodeEntry, isMode, plausible, rankScore,
 } from "@/game/leaderboard";
+import { SIM_VERSION, STEP, decodeInputs, replayRun } from "@/game/replay";
 
 // Server side of the top-ten boards. Route handlers in src/app/api/scores
 // wrap these functions; tests call them directly with the memory store.
@@ -61,6 +62,50 @@ export class UpstashStore implements BoardStore {
   async hit(key: string) {
     const [n] = await this.pipe([["INCR", `hustle:rate:${key}`], ["EXPIRE", `hustle:rate:${key}`, 60]]);
     return Number(n);
+  }
+}
+
+const BOARD_MEMO_MS = 5000;
+
+/**
+ * Remembers each board for a few seconds, so a burst of reads (or a flood of
+ * them) costs one database call per board, not one per request. A new score
+ * refreshes its board at once.
+ */
+export class CachedStore implements BoardStore {
+  constructor(
+    private inner: BoardStore,
+    private memo = new Map<Mode, { at: number; top: Promise<string[]> }>(),
+    private ttl = BOARD_MEMO_MS,
+    private now = () => Date.now(),
+  ) {}
+
+  top(mode: Mode) {
+    const t = this.now();
+    const hit = this.memo.get(mode);
+    if (hit && t - hit.at < this.ttl) return hit.top;
+    const top = this.inner.top(mode);
+    const entry = { at: t, top };
+    this.memo.set(mode, entry);
+    // a failed read isn't remembered
+    top.catch(() => {
+      if (this.memo.get(mode) === entry) this.memo.delete(mode);
+    });
+    return top;
+  }
+
+  async add(mode: Mode, score: number, member: string) {
+    const r = await this.inner.add(mode, score, member);
+    this.memo.set(mode, { at: this.now(), top: Promise.resolve(r.top) });
+    return r;
+  }
+
+  claim(nonce: string) {
+    return this.inner.claim(nonce);
+  }
+
+  hit(key: string) {
+    return this.inner.hit(key);
   }
 }
 
@@ -145,28 +190,49 @@ export async function getBoards(d: Deps): Promise<Reply> {
   return { status: 200, body: { boards } };
 }
 
+/** A page running an older version of the game, whose runs wouldn't replay the same here. */
+const OLD_VERSION: Reply = { status: 409, body: { error: "old-version" } };
+
 export async function startRun(d: Deps, input: unknown): Promise<Reply> {
-  const mode = (input as { mode?: unknown } | null)?.mode;
+  const b = (input ?? {}) as { mode?: unknown; v?: unknown };
+  const mode = b.mode;
   if (!isMode(mode)) return { status: 400, body: { error: "bad-mode" } };
+  if (b.v !== SIM_VERSION) return OLD_VERSION;
   const board = entries(await d.store.top(mode));
   return { status: 200, body: { ticket: makeTicket(d.secret, mode, d.now()), board } };
 }
 
 const MAX_PER_MINUTE = 6;
 
+/**
+ * Adds a run to its board. The floor and time saved are the ones the server
+ * gets by replaying the run's recorded controls through the game; the page's
+ * own numbers only have to agree with them.
+ */
 export async function submitScore(d: Deps, input: unknown, sender: string): Promise<Reply> {
-  const b = (input ?? {}) as { ticket?: unknown; initials?: unknown; floor?: unknown; time?: unknown };
+  const b = (input ?? {}) as {
+    ticket?: unknown; initials?: unknown; floor?: unknown; time?: unknown; inputs?: unknown; v?: unknown;
+  };
   const now = d.now();
   const t = readTicket(d.secret, b.ticket, now);
   if (!t) return { status: 400, body: { error: "bad-ticket" } };
   const initials = cleanInitials(b.initials);
   if (!initials) return { status: 400, body: { error: "bad-initials" } };
-  const floor = Number(b.floor), time = Number(b.time);
-  if (!plausible(t.mode, floor, time)) return { status: 400, body: { error: "implausible" } };
-  // the run's clock can't have run longer than the time since its ticket was signed
-  if (time > (now - t.start) / 1000 + CLOCK_SLACK) return { status: 400, body: { error: "implausible" } };
+  if (b.v !== SIM_VERSION) return OLD_VERSION;
+  const runs = decodeInputs(b.inputs);
+  if (!runs) return { status: 400, body: { error: "bad-inputs" } };
+  // the game steps in real time, so a run can't hold more steps than the time since its ticket was signed
+  if (runs.steps * STEP > (now - t.start) / 1000 + CLOCK_SLACK) return { status: 400, body: { error: "implausible" } };
   const who = createHash("sha256").update(`${d.secret}:${sender}`).digest("base64url").slice(0, 16);
   if ((await d.store.hit(who)) > MAX_PER_MINUTE) return { status: 429, body: { error: "slow-down" } };
+  const run = replayRun(t.mode, runs);
+  if (run.floor !== Number(b.floor) || run.time !== Number(b.time)) {
+    // logged without the sender, to spot a browser whose game plays out differently
+    console.warn("score replay mismatch", { mode: t.mode, steps: runs.steps, claimed: [b.floor, b.time], replayed: [run.floor, run.time] });
+    return { status: 400, body: { error: "replay-mismatch" } };
+  }
+  const { floor, time } = run;
+  if (!plausible(t.mode, floor, time)) return { status: 400, body: { error: "implausible" } };
   if (!(await d.store.claim(t.nonce))) return { status: 409, body: { error: "used-ticket" } };
   const e: Entry = { initials, floor, time, date: new Date(now).toISOString().slice(0, 10), id: t.nonce.slice(0, 8) };
   const { rank, top } = await d.store.add(t.mode, rankScore(floor, time), encodeEntry(e));
@@ -176,6 +242,8 @@ export async function submitScore(d: Deps, input: unknown, sender: string): Prom
 // ---- Wiring for the deployed site
 
 const g = globalThis as unknown as { __hustleBoards?: MemoryStore };
+/** The boards as last read, shared by every request this server instance handles. */
+const memo = new Map<Mode, { at: number; top: Promise<string[]> }>();
 
 /**
  * Upstash settings come from the Vercel integration (either naming it uses).
@@ -190,11 +258,11 @@ export function deps(): Deps | null {
   const now = () => Date.now();
   if (url && token) {
     const secret = env.LEADERBOARD_SECRET ?? createHash("sha256").update(`hustle-ticket:${token}`).digest("base64url");
-    return { store: new UpstashStore(url, token), secret, now };
+    return { store: new CachedStore(new UpstashStore(url, token), memo), secret, now };
   }
   if (env.NODE_ENV !== "production") {
     g.__hustleBoards ??= new MemoryStore();
-    return { store: g.__hustleBoards, secret: env.LEADERBOARD_SECRET ?? "dev-only-secret", now };
+    return { store: new CachedStore(g.__hustleBoards, memo), secret: env.LEADERBOARD_SECRET ?? "dev-only-secret", now };
   }
   return null;
 }

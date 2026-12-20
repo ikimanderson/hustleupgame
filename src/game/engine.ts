@@ -4,10 +4,10 @@ import { Input } from "./input";
 import { Boards, LETTERS, isBlocked, qualifies } from "./leaderboard";
 import { fetchBoards, startClimb, submitScore } from "./scores";
 import { Renderer, Scene, View } from "./render";
+import { Recorder, STEP } from "./replay";
 import { Saved, floorFor, loadSaved, recordFinish, recordFloor, saveSaved } from "./storage";
 import { EventType, World, createWorld, stepWorld, warpTo } from "./world";
 
-const STEP = 1 / 60;
 const SFX: Partial<Record<EventType, Sfx>> = {
   jump: "jump", coin: "coin", water: "water", boost: "boost", life: "life", hit: "hit", bump: "bump",
   slip: "slip", floor: "floor", checkpoint: "checkpoint", tapout: "tapout", respawn: "respawn",
@@ -55,6 +55,10 @@ export class Engine {
     time: number;
   } | null = null;
   private ticket: string | null = null;
+  /** This run's controls, sent with its score so the server can replay the climb. */
+  private rec = new Recorder();
+  /** The server runs a newer version of the game; scores need a reload to save. */
+  stale = false;
   private runId = 0;
   clock = 0;
   reduced = false;
@@ -141,10 +145,15 @@ export class Engine {
     // a signed ticket from the server lets this run go on the board if it's good enough
     const run = ++this.runId;
     this.ticket = null;
+    this.rec = new Recorder();
     this.topTen = false;
     this.entry = null;
     void startClimb(mode).then((r) => {
       if (!r || run !== this.runId) return;
+      if ("stale" in r) {
+        this.stale = true;
+        return;
+      }
       this.ticket = r.ticket;
       this.boards = { ...(this.boards ?? { full: [], quick: [] }), [mode]: r.board };
       this.boardsOffline = false;
@@ -224,7 +233,7 @@ export class Engine {
     en.note = "SAVING...";
     const mode = w.mode;
     const run = this.runId;
-    void submitScore(this.ticket, initials, en.floor, en.time).then((r) => {
+    void submitScore(this.ticket, initials, en.floor, en.time, this.rec.encode()).then((r) => {
       if (run !== this.runId || this.scene !== "initials") return;
       this.topTen = false;
       this.entry = null;
@@ -238,7 +247,11 @@ export class Engine {
         this.audio.play("checkpoint");
       } else {
         this.boardMark = null;
-        this.boardNote = r.error === "offline" ? "BOARD OFFLINE: NOT SAVED" : "COULDN'T SAVE THIS ONE";
+        this.boardNote =
+          r.error === "offline" ? "BOARD OFFLINE: NOT SAVED"
+          : r.error === "old-version" ? "GAME UPDATED: RELOAD PAGE"
+          : "COULDN'T SAVE THIS ONE";
+        if (r.error === "old-version") this.stale = true;
       }
       this.showBoard();
     });
@@ -260,6 +273,7 @@ export class Engine {
       boardMark: this.boardMark,
       boardNote: this.boardNote,
       topTen: this.topTen,
+      stale: this.stale,
       entry: this.entry,
       clock: this.clock,
       reduced: this.reduced,
@@ -397,7 +411,10 @@ export class Engine {
         warpTo(w, I.was("top") ? w.goal - 1 : w.floor + 5);
         this.renderer.snap(w);
       }
-      stepWorld(w, { left: I.held("left"), right: I.held("right"), jumpHeld: I.held("jump"), jumpPressed: I.was("jump") }, dt);
+      const inp = { left: I.held("left"), right: I.held("right"), jumpHeld: I.held("jump"), jumpPressed: I.was("jump") };
+      // every step up to the run's end is recorded; the server replays exactly these
+      if (!w.result) this.rec.add(inp);
+      stepWorld(w, inp, dt);
       for (const e of w.events) {
         this.renderer.onEvent(e, w, this.reduced);
         const s = SFX[e.t];

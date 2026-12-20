@@ -47,7 +47,7 @@ Each climb also has a shared top-ten board, under TOP TEN on the title screen. I
 
 The board stores only the three letters, the climb, the floor, the time and the date. There are no accounts.
 
-To keep casual cheating off the board, the server signs a ticket when each climb starts and won't take a time shorter than the real time since then, or faster than about 1.6 seconds a floor (an honest climb takes about 2.4). Each ticket counts once, and one sender can only submit a few times a minute. A list of rude three-letter words is turned away. A determined cheater could still fake a score, and I can delete any entry from the database.
+Every score is checked by replaying it. While you climb, the game records which of left, right and jump are held on each step, a few kilobytes for a whole climb, and sends that along with your initials. The server plays those controls back through the same game code and saves the floor and time the replay reaches. If they don't match what the game sent, the score is turned away, so a score has to come from a real climb. The server also signs a ticket when each climb starts and won't take more play than the real time since then. Each ticket counts once, and one sender can only submit a few times a minute. A list of rude three-letter words is turned away. A bot that really plays the game could still post a strong score, so I can remove any entry (see Deploying).
 
 ## Run it locally
 
@@ -89,11 +89,11 @@ A run that uses a skip is never saved as a best time or offered a spot on the bo
 
 - **Next.js 16, React 19 and TypeScript.** React only handles the page, the canvas and the touch buttons. The game itself is plain TypeScript in `src/game`.
 - **A small custom engine** with no game library. It draws to a 256x224 canvas, the Super Nintendo's resolution, runs at a fixed 60 updates a second, and scales up in whole steps so the pixels stay sharp.
-- **One fixed course** from a seeded random number generator, so every run faces the same stairwell and times are comparable.
+- **One fixed course** from a seeded random number generator, stepped at a fixed rate with arithmetic every browser computes the same way. Every run faces the same stairwell, times are comparable, and the server can replay a run exactly. If you change anything that alters how a run plays out, bump `SIM_VERSION` in `src/game/replay.ts`; the replay test fails as a reminder.
 - **Art in code.** The stairwell, the skyline in the window strip, the other climbers and the HUD font are all drawn in code in `src/game/art`. My character sprites and the title portrait are image files in `src/assets`.
 - **Synthesized sound.** The chiptune loop and sound effects are generated with the Web Audio API. There are no audio files.
-- **Top-ten boards** live in Upstash Redis, reached through two route handlers in `src/app/api/scores`. The game works the same when the boards are offline.
-- **Tests.** Vitest covers stair physics, the level generator, the climbing rules (checkpoints, climbers you can jump, dev skips not counting), time and dollar formatting, saved best times and floors, and the top-ten rules and server checks.
+- **Top-ten boards** live in Upstash Redis, reached through two route handlers in `src/app/api/scores`. Board reads are cached for a few seconds, by Vercel's CDN and by the server, so a flood of requests mostly never reaches the database. The game works the same when the boards are offline.
+- **Tests.** Vitest covers stair physics, the level generator, the climbing rules (checkpoints, climbers you can jump, dev skips not counting), time and dollar formatting, saved best times and floors, the top-ten rules and server checks, and run replays (a test autopilot plays real climbs, hazards and all, and the replays have to land exactly where it did).
 
 ```
 src/
@@ -112,10 +112,12 @@ src/
     audio.ts      music and sound effects
     storage.ts    saved bests
     leaderboard.ts  top-ten rules shared by the game and the server
+    replay.ts     records a run's controls and replays them
+    autopilot.ts  a test bot that plays real climbs
     scores.ts     the game's calls to the top-ten routes
-  server/
-    scores.ts     top-ten checks, run tickets, and the database
     art/          palette, sprites, stairwell, skyline, font
+  server/
+    scores.ts     top-ten checks, run tickets, replays, and the database
 ```
 
 ### Swapping the player art
@@ -131,3 +133,13 @@ On Vercel, import the GitHub repo and it builds on every push. The game page is 
 The top-ten boards need an Upstash Redis database. In the Vercel project, open Storage, add Upstash Redis from the Marketplace (the free plan is plenty), and connect it to the project. That adds the database address and token as environment variables, and the next deploy picks them up. Optionally set `LEADERBOARD_SECRET` to sign run tickets with your own key; otherwise one is derived from the database token.
 
 Until a database is connected, the live game plays normally and the board says it's offline. The dev server keeps its boards in memory when no database is set, so you can try the whole flow locally. They're gone when it restarts.
+
+### Removing a board entry
+
+Each board is a sorted set in the database, `hustle:board:full` and `hustle:board:quick`. An entry is stored as initials, floor, time in hundredths of a second, date and id, for example `ABC|42|18102|2026-12-20|x1y2z3w4`. To remove one, open the database from the Vercel project's Storage tab (or in the Upstash console), find the entry in its data browser, and delete it there, or run the command with the entry exactly as stored:
+
+```
+ZREM hustle:board:full "ABC|42|18102|2026-12-20|x1y2z3w4"
+```
+
+The game shows the change within about half a minute, once the cached copies expire.

@@ -55,6 +55,8 @@ export type View = {
   boardMark: string | null;
   boardNote: string | null;
   topTen: boolean;
+  /** The server has a newer version of the game; scores save after a reload. */
+  stale: boolean;
   entry: {
     letters: string[];
     idx: number;
@@ -609,7 +611,8 @@ export class Renderer {
       return;
     }
     drawText(ctx, v.touch ? "JUMP: CLIMB AGAIN" : "SPACE: CLIMB AGAIN", 128, Y + 106, C.hudInk, { align: "center" });
-    drawText(ctx, v.touch ? "PAUSE: TITLE" : "ESC: TITLE", 128, Y + 118, "#8a86a0", { align: "center" });
+    if (v.stale && !w.warped) drawText(ctx, "GAME UPDATED: RELOAD PAGE", 128, Y + 118, C.hudRed, { align: "center" });
+    else drawText(ctx, v.touch ? "PAUSE: TITLE" : "ESC: TITLE", 128, Y + 118, "#8a86a0", { align: "center" });
   }
 
   /** Three letters for the top ten, arcade style, over the end-of-run panel. */

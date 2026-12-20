@@ -206,7 +206,16 @@ export function doorPhase(d: Door, clock: number): "closed" | "warn" | "open" {
 export const walkerBox = (fire: boolean) => (fire ? { w: 10, h: 18 } : { w: 8, h: 16 });
 export const SITTER_BOX = { w: 12, h: 13 };
 export const BOTTLE_BOX = { w: 6, h: 7 };
-export const bottleHop = (b: Bottle) => Math.abs(Math.sin(b.t * 9)) * 7;
+/**
+ * A bottle bounces 7 px high, about three hops a second. It counts for hits, so
+ * it is plain arithmetic: browsers may round Math.sin differently, and a score
+ * replay on the server has to land exactly where the player did.
+ */
+const HOP_PERIOD = Math.PI / 9;
+export const bottleHop = (b: Bottle) => {
+  const ph = (b.t % HOP_PERIOD) / HOP_PERIOD;
+  return 28 * ph * (1 - ph);
+};
 
 function knock(p: Player, dir: number, vx: number, vy: number) {
   p.vx = dir * vx;
