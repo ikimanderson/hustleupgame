@@ -93,7 +93,7 @@ export default function Home() {
             </a>
             .
           </p>
-          <p>Best times are saved in this browser only.</p>
+          <p>Best times and floors are saved in this browser only.</p>
         </div>
       </footer>
     </main>

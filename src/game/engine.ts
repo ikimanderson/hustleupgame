@@ -2,7 +2,7 @@ import { Mode, zoneOf } from "./config";
 import { Audio, Sfx } from "./audio";
 import { Input } from "./input";
 import { Renderer, Scene, View } from "./render";
-import { Saved, loadSaved, recordFinish, recordFloor, saveSaved } from "./storage";
+import { Saved, floorFor, loadSaved, recordFinish, recordFloor, saveSaved } from "./storage";
 import { EventType, World, createWorld, stepWorld, warpTo } from "./world";
 
 const STEP = 1 / 60;
@@ -30,6 +30,8 @@ export class Engine {
   pauseIdx = 0;
   saved: Saved;
   newBest = false;
+  /** This climb's best floor when the run started, to spot a new best floor. */
+  private startFloor = 1;
   clock = 0;
   reduced = false;
   touch: boolean;
@@ -110,6 +112,7 @@ export class Engine {
   newGame(mode: Mode) {
     this.world = createWorld(mode);
     this.newBest = false;
+    this.startFloor = floorFor(this.saved, mode);
     this.renderer.snap(this.world);
     this.audio.stopMusic();
     this.audio.stepDur = 60 / TEMPO[0] / 4;
@@ -129,11 +132,14 @@ export class Engine {
     return idx;
   }
 
+  /** Keeps a changed record in memory and in the browser. */
+  private keep(s: Saved) {
+    if (s === this.saved) return;
+    this.saved = s;
+    saveSaved(s);
+  }
+
   toTitle() {
-    if (this.world && !this.world.warped) {
-      this.saved = recordFloor(this.saved, this.world.maxFloor);
-      saveSaved(this.saved);
-    }
     this.world = null;
     this.audio.stopMusic();
     this.setScene("title");
@@ -148,6 +154,7 @@ export class Engine {
       pauseIdx: this.pauseIdx,
       saved: this.saved,
       newBest: this.newBest,
+      newBestFloor: !!this.world && !this.world.warped && this.world.maxFloor > this.startFloor,
       clock: this.clock,
       reduced: this.reduced,
       touch: this.touch,
@@ -236,20 +243,17 @@ export class Engine {
         if (s) this.audio.play(s);
         if (e.t === "go") this.audio.startMusic();
         if (e.t === "floor") this.audio.stepDur = 60 / TEMPO[zoneOf(w.floor, w.goal)] / 4;
+        // saved on every new floor, so a restart, reload or closed tab never loses it
+        if (e.t === "floor" && !w.warped) this.keep(recordFloor(this.saved, w.mode, w.maxFloor));
         if (e.t === "finish" && w.result && !w.warped) {
           const r = recordFinish(this.saved, w.mode, w.result.time);
           this.newBest = r.newBest;
-          this.saved = recordFloor(r.saved, w.goal);
-          saveSaved(this.saved);
+          this.keep(recordFloor(r.saved, w.mode, w.goal));
           this.audio.stopMusic();
         }
         if (e.t === "gameover" || e.t === "tapout") this.audio.stopMusic();
         if (e.t === "respawn") this.audio.startMusic();
         if (e.t === "finish") this.audio.stopMusic();
-        if (e.t === "gameover" && !w.warped) {
-          this.saved = recordFloor(this.saved, w.maxFloor);
-          saveSaved(this.saved);
-        }
       }
       w.events.length = 0;
     }

@@ -35,7 +35,7 @@ import { FLIGHT_BASE, drawBunting, drawDoor, drawJug, drawTable, stairArt } from
 import { formatMoney, formatTime } from "./format";
 import { floorAtY, landingY, midY, pathPoint, surfaceY } from "./level";
 import { bottom, feetX } from "./physics";
-import { Saved, bestFor } from "./storage";
+import { Saved, bestFor, floorFor } from "./storage";
 import { GameEvent, World, bottleHop, doorPhase } from "./world";
 
 export type Scene = "title" | "play" | "pause";
@@ -47,6 +47,7 @@ export type View = {
   pauseIdx: number;
   saved: Saved;
   newBest: boolean;
+  newBestFloor: boolean;
   clock: number;
   reduced: boolean;
   touch: boolean;
@@ -573,10 +574,14 @@ export class Renderer {
     row("RAISED", formatMoney(r.raised), 2, C.hudGold);
     row("SCORE", r.score.toLocaleString("en-US"), 3);
     const best = bestFor(v.saved, w.mode);
+    const bestFloor = floorFor(v.saved, w.mode);
+    const flash = v.reduced || Math.floor(v.clock * 3) % 2;
     if (w.warped) drawText(ctx, "DEV WARP: NOT SAVED", 128, Y + 86, C.hudRed, { align: "center" });
     else if (won && v.newBest) {
-      if (v.reduced || Math.floor(v.clock * 3) % 2) drawText(ctx, "NEW BEST TIME!", 128, Y + 86, C.hudTeal, { align: "center" });
-    } else row("BEST", best ? formatTime(best, 2) : "--", 4, C.hudTeal);
+      if (flash) drawText(ctx, "NEW BEST TIME!", 128, Y + 86, C.hudTeal, { align: "center" });
+    } else if (!won && !best && v.newBestFloor) {
+      if (flash) drawText(ctx, "NEW BEST FLOOR!", 128, Y + 86, C.hudTeal, { align: "center" });
+    } else row("BEST", best ? formatTime(best, 2) : bestFloor > 1 ? `FLOOR ${bestFloor}` : "--", 4, C.hudTeal);
     drawText(ctx, v.touch ? "JUMP: CLIMB AGAIN" : "SPACE: CLIMB AGAIN", 128, Y + 106, C.hudInk, { align: "center" });
     drawText(ctx, v.touch ? "PAUSE: TITLE" : "ESC: TITLE", 128, Y + 118, "#8a86a0", { align: "center" });
   }
@@ -612,8 +617,10 @@ export class Renderer {
       const y = Y + 8 + i * 26;
       drawText(ctx, (sel ? "> " : "  ") + label, X + 6, y, sel ? C.hudGold : C.hudInk);
       drawText(ctx, `${goalFloor(m)} FL`, X + W - 6, y, sel ? C.hudGold : "#8a86a0", { align: "right" });
+      // a finished climb shows its best time, an unfinished one its best floor
       const b = bestFor(v.saved, m);
-      drawText(ctx, b ? `BEST ${formatTime(b, 2)}` : "BEST --", X + 18, y + 10, C.hudTeal);
+      const f = floorFor(v.saved, m);
+      drawText(ctx, b ? `BEST ${formatTime(b, 2)}` : f > 1 ? `BEST FLOOR ${f}` : "BEST --", X + 18, y + 10, C.hudTeal);
       this.hits.push({ x: X, y: y - 5, w: W, h: 26, idx: i });
     });
     if (v.reduced || Math.floor(v.clock * 2) % 2 === 0) {

@@ -39,7 +39,7 @@ The clock starts after the countdown. You get three hearts and three lives. Lose
 - **Volunteer high-fives:** on floors 7, 17, 27 and up. Five seconds of extra speed.
 - **Spare sneakers:** rare, and placed just out of easy reach. Worth an extra life.
 
-Your best times and highest floor are saved in your browser on that device. There's no account and no shared leaderboard.
+Each climb keeps its own record in your browser on that device. Until you reach the top, the title screen shows the highest floor you've made it to, saved the moment you reach each new floor. Once you finish, it shows your best time instead. There's no account and no shared leaderboard.
 
 ## Run it locally
 
@@ -84,7 +84,7 @@ A run that uses a skip is never saved as a best time.
 - **One fixed course** from a seeded random number generator, so every run faces the same stairwell and times are comparable.
 - **Art in code.** The stairwell, the skyline in the window strip, the other climbers and the HUD font are all drawn in code in `src/game/art`. My character sprites and the title portrait are image files in `src/assets`.
 - **Synthesized sound.** The chiptune loop and sound effects are generated with the Web Audio API. There are no audio files.
-- **Tests.** Vitest covers stair physics, the level generator, the climbing rules (checkpoints, climbers you can jump, dev skips not counting), time and dollar formatting, and saved bests.
+- **Tests.** Vitest covers stair physics, the level generator, the climbing rules (checkpoints, climbers you can jump, dev skips not counting), time and dollar formatting, and saved best times and floors.
 
 ```
 src/

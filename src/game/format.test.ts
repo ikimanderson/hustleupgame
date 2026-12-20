@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatMoney, formatTime, raised, timeBonus } from "./format";
-import { EMPTY, StoreLike, loadSaved, recordFinish, recordFloor, saveSaved } from "./storage";
+import { EMPTY, StoreLike, floorFor, loadSaved, recordFinish, recordFloor, saveSaved } from "./storage";
 
 describe("format", () => {
   it("formats race times", () => {
@@ -41,8 +41,8 @@ describe("storage", () => {
   it("round-trips saved bests", () => {
     const store = memoryStore();
     const { saved } = recordFinish(EMPTY, "full", 300);
-    expect(saveSaved({ ...saved, muted: true }, store)).toBe(true);
-    expect(loadSaved(store)).toEqual({ bestFull: 300, bestQuick: null, highFloor: 1, muted: true });
+    expect(saveSaved({ ...recordFloor(saved, "quick", 13), muted: true }, store)).toBe(true);
+    expect(loadSaved(store)).toEqual({ bestFull: 300, bestQuick: null, floorFull: 1, floorQuick: 13, highFloor: 13, muted: true });
   });
 
   it("falls back to defaults when storage throws or holds junk", () => {
@@ -64,8 +64,28 @@ describe("storage", () => {
     expect(c.saved.bestQuick).toBe(80);
   });
 
-  it("tracks the highest floor reached", () => {
-    expect(recordFloor(EMPTY, 12).highFloor).toBe(12);
-    expect(recordFloor({ ...EMPTY, highFloor: 40 }, 12).highFloor).toBe(40);
+  it("tracks the highest floor reached on each climb separately", () => {
+    const a = recordFloor(EMPTY, "full", 12);
+    expect(floorFor(a, "full")).toBe(12);
+    expect(floorFor(a, "quick")).toBe(1);
+    expect(a.highFloor).toBe(12);
+    const b = recordFloor(a, "quick", 7);
+    expect(floorFor(b, "quick")).toBe(7);
+    expect(b.highFloor).toBe(12);
+    // a lower floor on a later attempt never lowers the record
+    expect(floorFor(recordFloor(b, "full", 5), "full")).toBe(12);
+  });
+
+  it("hands back the same record when a floor changes nothing, so it isn't saved again", () => {
+    const a = recordFloor(EMPTY, "full", 30);
+    expect(recordFloor(a, "full", 30)).toBe(a);
+    expect(recordFloor(a, "full", 4)).toBe(a);
+    expect(recordFloor(a, "full", 31)).not.toBe(a);
+  });
+
+  it("loads a save from before per-climb floors without losing anything", () => {
+    const store = memoryStore();
+    store.data.set("hustle-hancock:v1", JSON.stringify({ bestFull: null, bestQuick: 47.5, highFloor: 20, muted: true }));
+    expect(loadSaved(store)).toEqual({ bestFull: null, bestQuick: 47.5, floorFull: 1, floorQuick: 1, highFloor: 20, muted: true });
   });
 });

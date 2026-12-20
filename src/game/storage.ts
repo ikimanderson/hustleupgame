@@ -7,12 +7,15 @@ export type StoreLike = Pick<Storage, "getItem" | "setItem">;
 export type Saved = {
   bestFull: number | null;
   bestQuick: number | null;
+  /** Highest floor reached on each climb, finished or not (1 = not started). */
+  floorFull: number;
+  floorQuick: number;
   highFloor: number;
   muted: boolean;
 };
 
 const KEY = "hustle-hancock:v1";
-export const EMPTY: Saved = { bestFull: null, bestQuick: null, highFloor: 1, muted: false };
+export const EMPTY: Saved = { bestFull: null, bestQuick: null, floorFull: 1, floorQuick: 1, highFloor: 1, muted: false };
 
 function defaultStore(): StoreLike | null {
   try {
@@ -33,6 +36,9 @@ export function loadSaved(store: StoreLike | null = defaultStore()): Saved {
     return {
       bestFull: num(d.bestFull),
       bestQuick: num(d.bestQuick),
+      // saves from before per-climb floors have none: those climbs start over at 1
+      floorFull: num(d.floorFull) ?? 1,
+      floorQuick: num(d.floorQuick) ?? 1,
       highFloor: num(d.highFloor) ?? 1,
       muted: d.muted === true,
     };
@@ -66,6 +72,13 @@ export function recordFinish(s: Saved, mode: Mode, time: number): { saved: Saved
   };
 }
 
-export function recordFloor(s: Saved, floor: number): Saved {
-  return floor > s.highFloor ? { ...s, highFloor: floor } : s;
+export function floorFor(s: Saved, mode: Mode) {
+  return mode === "full" ? s.floorFull : s.floorQuick;
+}
+
+/** Records a floor reached on a climb. Returns the same object when nothing changed. */
+export function recordFloor(s: Saved, mode: Mode, floor: number): Saved {
+  if (floor <= floorFor(s, mode) && floor <= s.highFloor) return s;
+  const key = mode === "full" ? "floorFull" : "floorQuick";
+  return { ...s, [key]: Math.max(floorFor(s, mode), floor), highFloor: Math.max(s.highFloor, floor) };
 }
