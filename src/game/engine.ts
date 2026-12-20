@@ -44,7 +44,16 @@ export class Engine {
   /** This run made the top ten and can still be signed. */
   topTen = false;
   /** Initials being entered for that run. */
-  entry: { letters: string[]; idx: number; note: string | null; saving: boolean } | null = null;
+  entry: {
+    letters: string[];
+    idx: number;
+    note: string | null;
+    saving: boolean;
+    /** Signing at the end of a run, or while quitting one; and what goes on the board. */
+    from: "end" | "quit";
+    floor: number;
+    time: number;
+  } | null = null;
   private ticket: string | null = null;
   private runId = 0;
   clock = 0;
@@ -189,16 +198,21 @@ export class Engine {
     this.setScene("board");
   }
 
-  private openEntry() {
+  private openEntry(from: "end" | "quit", floor: number, time: number) {
     const start = this.saved.initials ?? "AAA";
-    this.entry = { letters: start.split(""), idx: 0, note: null, saving: false };
+    this.entry = { letters: start.split(""), idx: 0, note: null, saving: false, from, floor, time };
     this.setScene("initials");
+  }
+
+  /** A run in progress that's good enough for the board as it stands. */
+  private quitQualifies(w: World) {
+    return !w.warped && !!this.ticket && !!this.boards && qualifies(this.boards[w.mode], w.maxFloor, w.time);
   }
 
   private sendEntry() {
     const en = this.entry;
     const w = this.world;
-    if (!en || !w?.result || !this.ticket) return;
+    if (!en || !w || !this.ticket) return;
     const initials = en.letters.join("");
     if (isBlocked(initials)) {
       en.note = "PICK OTHER LETTERS";
@@ -210,7 +224,7 @@ export class Engine {
     en.note = "SAVING...";
     const mode = w.mode;
     const run = this.runId;
-    void submitScore(this.ticket, initials, w.result.floor, w.result.time).then((r) => {
+    void submitScore(this.ticket, initials, en.floor, en.time).then((r) => {
       if (run !== this.runId || this.scene !== "initials") return;
       this.topTen = false;
       this.entry = null;
@@ -311,9 +325,12 @@ export class Engine {
       const en = this.entry;
       if (en && !en.saving) {
         if (I.was("pause")) {
-          // back to the end-of-run panel; the run can still be signed from there
-          this.entry = null;
-          this.setScene("play");
+          if (en.from === "quit") this.toTitle(); // skip it and finish quitting
+          else {
+            // back to the end-of-run panel; the run can still be signed from there
+            this.entry = null;
+            this.setScene("play");
+          }
         } else {
           if (tapped !== null) en.idx = tapped;
           // left and right work on a phone's pad; up and down work on a keyboard too
@@ -349,7 +366,12 @@ export class Engine {
         this.setScene("play");
         if (this.world?.state !== "countdown") this.audio.startMusic();
       } else if (chosen && this.pauseIdx === 1) this.newGame(this.world!.mode);
-      else if (chosen && this.pauseIdx === 2) this.toTitle();
+      else if (chosen && this.pauseIdx === 2) {
+        // quitting a run that's good enough still offers its spot on the board
+        const w = this.world!;
+        if (this.quitQualifies(w)) this.openEntry("quit", w.maxFloor, w.time);
+        else this.toTitle();
+      }
     } else if (this.world) {
       const w = this.world;
       const done = w.state === "finished" || w.state === "over";
@@ -366,7 +388,7 @@ export class Engine {
         return;
       }
       if (done && w.stateT > 1.6 && I.was("confirm")) {
-        if (this.topTen) this.openEntry();
+        if (this.topTen && w.result) this.openEntry("end", w.result.floor, w.result.time);
         else this.newGame(w.mode);
         I.consume();
         return;

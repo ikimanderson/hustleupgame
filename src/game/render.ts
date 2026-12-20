@@ -55,7 +55,15 @@ export type View = {
   boardMark: string | null;
   boardNote: string | null;
   topTen: boolean;
-  entry: { letters: string[]; idx: number; note: string | null; saving: boolean } | null;
+  entry: {
+    letters: string[];
+    idx: number;
+    note: string | null;
+    saving: boolean;
+    from: "end" | "quit";
+    floor: number;
+    time: number;
+  } | null;
   clock: number;
   reduced: boolean;
   touch: boolean;
@@ -611,12 +619,16 @@ export class Renderer {
     const ctx = this.ctx;
     ctx.fillStyle = "rgba(20,18,28,0.6)";
     ctx.fillRect(0, HUD_H, VIEW_W, VIEW_H);
-    const X = 40, Y = 48, W = 176, H = 128;
+    const X = 40, Y = 44, W = 176, H = 132;
     this.panel(X, Y, W, H);
-    drawText(ctx, "TOP TEN!", 128, Y + 9, C.hudGold, { scale: 2, align: "center" });
-    drawText(ctx, "YOUR INITIALS", 128, Y + 30, C.hudInk, { align: "center" });
+    drawText(ctx, "TOP TEN!", 128, Y + 8, C.hudGold, { scale: 2, align: "center" });
+    // what goes on the board
+    const top = v.world ? goalFloor(v.world.mode) : 0;
+    const where = en.floor >= top ? "THE TOP" : `FLOOR ${en.floor}`;
+    drawText(ctx, `${where} IN ${formatTime(en.time, 2)}`, 128, Y + 27, C.hudTeal, { align: "center" });
+    drawText(ctx, "YOUR INITIALS", 128, Y + 39, C.hudInk, { align: "center" });
     // three letter boxes, then END
-    const bx = 66, by = Y + 44, bh = 28;
+    const bx = 66, by = Y + 51, bh = 28;
     for (let i = 0; i < 4; i++) {
       const x = bx + i * 30;
       const w = i < 3 ? 22 : 34;
@@ -629,10 +641,11 @@ export class Renderer {
       else drawText(ctx, "END", x + w / 2, by + 11, sel ? C.hudGold : C.hudInk, { align: "center" });
       this.hits.push({ x: x - 3, y: by - 4, w: w + 6, h: bh + 8, idx: i });
     }
-    if (en.note) drawText(ctx, en.note, 128, Y + 82, en.saving ? C.hudTeal : C.hudRed, { align: "center" });
-    else drawText(ctx, "ARROWS: CHANGE LETTER", 128, Y + 82, C.hudInk, { align: "center" });
-    drawText(ctx, v.touch ? "JUMP: NEXT  TAP: PICK" : "SPACE: NEXT", 128, Y + 96, C.hudInk, { align: "center" });
-    drawText(ctx, v.touch ? "PAUSE: BACK" : "ESC: BACK", 128, Y + 110, "#8a86a0", { align: "center" });
+    if (en.note) drawText(ctx, en.note, 128, Y + 89, en.saving ? C.hudTeal : C.hudRed, { align: "center" });
+    else drawText(ctx, "ARROWS: CHANGE LETTER", 128, Y + 89, C.hudInk, { align: "center" });
+    drawText(ctx, v.touch ? "JUMP: NEXT  TAP: PICK" : "SPACE: NEXT", 128, Y + 102, C.hudInk, { align: "center" });
+    const back = en.from === "quit" ? "SKIP" : "BACK";
+    drawText(ctx, v.touch ? `PAUSE: ${back}` : `ESC: ${back}`, 128, Y + 115, "#8a86a0", { align: "center" });
   }
 
   /** The shared top ten for one climb, over the title backdrop. */

@@ -43,7 +43,7 @@ Each climb keeps its own record in your browser on that device. Until you reach 
 
 ### Top ten
 
-Each climb also has a shared top-ten board, under TOP TEN on the title screen. It ranks the highest floor first and the fastest time second, so anyone who reaches the top sits above everyone who didn't. When a run is good enough, the end screen offers a spot. Pick three letters (left and right change a letter, Jump moves on) and choose END. The game remembers your initials for next time.
+Each climb also has a shared top-ten board, under TOP TEN on the title screen. It ranks the highest floor first and the fastest time second, so anyone who reaches the top sits above everyone who didn't. When a run is good enough, the end screen offers a spot. So does Quit to Title, for a run you stop partway; Back skips it. Pick three letters (left and right change a letter, Jump moves on) and choose END. The game remembers your initials for next time.
 
 The board stores only the three letters, the climb, the floor, the time and the date. There are no accounts.
 
